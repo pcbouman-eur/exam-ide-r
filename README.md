@@ -1,9 +1,18 @@
 # Exam IDE for R
 
-A static single-page app that runs R entirely in the student's browser
-([webR](https://docs.r-wasm.org/webr/latest/)). There is no server-side R, so any
-static host works: GitHub Pages, Netlify, a university web space, or a folder on a USB stick
-served by any web server.
+An environment for R exams, practice and course work that runs entirely in the student's
+browser. It looks and works much like a desktop R editor, but students do not have to install
+anything, and there is no server that runs R or stores their work: the app is a static website
+built on [webR](https://docs.r-wasm.org/webr/latest/).
+
+* **Teachers** make a handout with the exam files and get a link for students.
+* **Students** open the link, provide the handout, do their work in R, and download a zip to
+  hand in.
+* **Without an exam link**, it is a general R environment for courses.
+
+**For teachers:** [Exams](#exams) · [Exam security](#exam-security) · [What students keep](#what-students-keep-and-the-reset-button) · [Course setup](#course-setup-configjson) · [Known limitations](#known-limitations)
+
+**For administrators and developers:** [Building](#building) · [Web server configuration](#web-server-configuration) · [License and publishing](#license-and-publishing)
 
 Panes (resizable, layout remembered):
 
@@ -13,6 +22,167 @@ Panes (resizable, layout remembered):
 | **Console** (xterm.js) | R prompt with history (↑/↓), Tab completion, continuation prompts (`+`), multi-line paste, `Esc`/`Ctrl+C` to cancel or interrupt. |
 | **Environment / History** | Objects in the global environment grouped like RStudio. Click a data frame (or call `View(df)`) to open the data viewer. |
 | **Files / Plots / Packages / Help** | Browse, upload (drag and drop), download (also the whole folder as `.zip`), rename and delete files. Import data files with one click. Plots keep their history and can be downloaded as PNG. Help shows `?topic`. |
+
+# For teachers
+
+## Exams
+
+The app works next to an exam system in which students can download and upload files (such as
+Ans). Questions and answers stay in the exam system; the app provides R.
+
+### Making a handout
+
+1. Open the app with `#teacher=true` after the address, for example
+   `https://exam-ide.example.org/#teacher=true`.
+2. Put the exam files (scripts, data) in a project.
+3. Click **Create exam handout**, enter a name, and choose the files and packages.
+4. Use **Preview as student** to check what students will see. This opens the handout in a new
+   tab, as a temporary project that is separate from your own.
+5. **Create and download** gives you the zip and the matching link. Put both in the exam system.
+
+Good to know:
+
+* Files whose name suggests solutions, and hidden files, are not selected at first. Solutions
+  *inside* a file are not recognised, so check the files in the preview.
+* The link belongs to that exact zip. After a change, replace both.
+* The link uses the address of the site you are on, so make the handout on the site that is
+  used for the exam.
+* Choosing only the packages that are needed makes the app start faster.
+
+### What students do
+
+1. Download the handout from the exam system and open the link.
+2. Choose the handout when the app asks for it, and work on the exam.
+3. Click **Download to hand in** and upload the resulting zip to the exam system. Its name
+   contains the name of the exam and the time.
+
+Reloading the page continues the same work. A new tab first shows the start screen, where
+earlier work for the same exam can be continued or a new attempt can be started. *Remove my
+work from this browser* (in the exam menu) is meant for shared computers.
+
+### Settings in the link
+
+The teacher dialog makes the link for you, for example
+`https://exam-ide.example.org/?packages=ggplot2,forecast#exam=stats-2027&check=1a2b3c4d`.
+
+* **`exam`**: any name; it is shown to students. Use a different one for every exam.
+* **`check`** (optional): the first 8 characters of the zip's SHA-256. Students get a warning
+  if they choose another file, but can still continue. To find it, use `sha256sum handout.zip`,
+  or in PowerShell `(Get-FileHash handout.zip).Hash.Substring(0,8)`. It changes whenever the
+  zip is made again.
+* Combine it with URL parameters, which go before the `#`:
+  `index.html?packages=ggplot2,forecast#exam=stats-2027`. Fewer packages start faster.
+
+## Exam security
+
+The app is designed for an environment in which **network access is limited to a strict
+whitelist**: a lockdown browser, or a managed computer or remote desktop. Access control is the
+task of that environment. The app does not try to restrict students itself, and in such an
+environment it does not need to.
+
+**Assumptions**
+
+1. Students can only reach the exam system and the exact address of this app.
+2. They start with a clean browser profile, without earlier work or notes.
+3. They may use everything the app offers: R, the installed packages and their help pages.
+4. The site itself contains nothing they should not see, such as solutions in `files.zip`.
+
+**Why that is enough**
+
+* The app needs no other website, so the whitelist can be strict. Requests from R code are
+  made by the browser and are subject to the same whitelist.
+* There is no server part that stores or shares work. The app offers no way to send something
+  to another student or to see their work.
+* Changing the link gives no advantage. The normal app and teacher mode offer the same R
+  environment and only work with files in the student's own browser. A student could make a
+  new handout with teacher mode, but that only costs time.
+
+**Points to check**
+
+* Whitelist the exact host name, not a whole hosting domain such as `*.pages.dev`, where
+  anyone can publish a site. If the address also hosts other content, students can reach that
+  too.
+* Students must be able to save the handout and to upload their result. Make sure that they
+  cannot reach other files, such as notes on a USB stick or network drive.
+* If the exam computer is wiped after the session, students must upload their zip before it
+  ends: their work is only stored in that browser.
+* Links to external sites (such as the source code of R) do not work with a whitelist. The app
+  does not need them.
+* Do a full trial in the real exam environment.
+
+Without such an environment, for example on students' own laptops at home, treat the exam as
+open book with internet access.
+
+## What students keep, and the Reset button
+
+* All files in the home folder are saved in the browser automatically: scripts (`.R`, `.Rmd`,
+  `.qmd`) in localStorage, everything else in IndexedDB. Only files that are new or differ
+  from the course zip are stored, so a teacher's later fixes to untouched files still reach
+  students. Empty folders are not kept.
+* **R variables are not kept**: after a reload, students run their script again.
+* **Projects** (menu in the top bar) are separate sets of files within one course, for
+  example one per assignment. A new project starts with the course files, or with the
+  contents of a zip that the student provides (*New project from zip*). Switching restarts R.
+* A project can be open in one browser tab at a time, because two tabs would overwrite each
+  other's files. A second tab offers to take over, or to open another project. (Browsers
+  support this check only on `https://` and `localhost`.)
+* If the browser refuses to store files (storage full or blocked), or a file is over 50 MB,
+  a red warning appears in the top bar with a button to download everything.
+* **Reset** (toolbar or Files pane) restores the original files of the project (the course
+  zip, or the zip it was created from) and removes all others. By default the student's
+  scripts are put back afterwards. Unticking *Keep my R scripts* gives a completely fresh
+  start. Optionally, the R workspace is cleared too.
+
+## The Files pane
+
+The pane starts in the home folder, and the path always begins with a Home link. Folders
+outside home contain only R's own files. They can be reached after a `setwd()` with
+**More → Go to working directory**, and are view-only in the Files pane and the editor. R
+code can still change them; reloading the page restores them.
+
+## Course setup (`config.json`)
+
+`dist/config.json` (source: `public/config.json`) is read at start-up, so you can change it
+without rebuilding:
+
+```json
+{
+  "title": "Econometrics week 3",
+  "zip": "files.zip",
+  "packages": ["ggplot2", "forecast", "readxl"],
+  "attach": [],
+  "extraPackages": [],
+  "repoUrl": "repo/",
+  "repos": ["repo/"]
+}
+```
+
+* **`zip`**: the course files that make up the student's home folder (`/home/web_user`).
+  Put `files.zip` next to `index.html`, or use any URL that allows CORS.
+  If the zip holds a single top-level folder, that folder is unpacked as the home folder.
+  If no zip is found, the home folder starts empty.
+* **`packages`**: mirrored at build time and installed at start-up, behind a loading
+  screen. Browsers cache the downloads, so later visits are faster.
+* **`attach`**: packages to load with `library()` automatically once installed.
+* **`storageKey`** (optional): name under which a student's scripts are saved in the browser.
+  By default this depends only on the zip's name, so give each copy of the app on the same
+  domain its own value, e.g. `"storageKey": "econometrics-2027"`. Changing it later hides
+  scripts that were saved under the old name.
+* **`webrBaseUrl`** (optional): only needed to load webR from somewhere else, such as the CDN.
+* URL parameters override the file, so one deployment can serve several courses:
+  `index.html?zip=week4.zip`, `?packages=ggplot2,zoo`, `?title=Week%204`.
+
+`example-course/` contains the source of the sample `public/files.zip`.
+
+## Known limitations
+
+* Not every CRAN package exists as a WebAssembly build. The Packages pane shows which
+  configured packages failed to install. With the supplied list, `rugarch` fails: its
+  dependency `mclust` is not in the webR repository.
+* `readline()`/`menu()` and other interactive input are not supported in the console.
+* Help pages are plain text.
+
+# For administrators and developers
 
 ## Building
 
@@ -37,7 +207,8 @@ works in a sub-folder.
   official repository.
 
 The built site therefore loads nothing from third-party servers. With the current package
-list, `dist/` is about 190 MB, of which 123 MB is 130 packages. Downloads are cached in
+list, `dist/` is about 315 MB: 130 packages (about 125 MB), their source code (about 125 MB, see
+[License and publishing](#license-and-publishing)), and webR and the app itself. Downloads are cached in
 `public/repo/`; `node scripts/vendor.mjs --clean` re-downloads everything. After changing the
 package list, rebuild (or just run `npm run vendor` and copy `public/repo/` to the server).
 
@@ -56,7 +227,7 @@ The app works on any static host, but two kinds of response headers improve it: 
 headers (faster reloads) and cross-origin isolation (the Stop button, see
 [below](#interrupting-long-computations)). Compression also helps a lot on a first visit.
 
-**Caddy**, with the contents of `dist/` in `/var/www/html/webr-test/`:
+**Caddy** (example), with the contents of `dist/` in `/var/www/html/webr-test/`:
 
 ```caddyfile
 my-domain.com {
@@ -93,110 +264,6 @@ If the app fails with `error occurred initialising the webR SharedBufferChannel 
 just after the isolation headers were added, the browser still has old files cached: reload
 once with Shift+F5.
 
-## Configuration for teachers (`config.json`)
-
-`dist/config.json` (source: `public/config.json`) is read at start-up, so you can change it
-without rebuilding:
-
-```json
-{
-  "title": "Econometrics week 3",
-  "zip": "files.zip",
-  "packages": ["ggplot2", "forecast", "readxl"],
-  "attach": [],
-  "extraPackages": [],
-  "repoUrl": "repo/",
-  "repos": ["repo/"]
-}
-```
-
-* **`zip`**: the course files that make up the student's home folder (`/home/web_user`).
-  Put `files.zip` next to `index.html`, or use any URL that allows CORS.
-  If the zip holds a single top-level folder, that folder is unpacked as the home folder.
-  If no zip is found, the home folder starts empty.
-* **`packages`**: mirrored at build time and installed at start-up, behind a loading screen. Browsers cache the downloads, so later
-  visits are fast.
-* **`attach`**: packages to load with `library()` automatically once installed.
-* **`storageKey`** (optional): name under which a student's scripts are saved in the browser.
-  By default this depends only on the zip's name, so give each copy of the app on the same
-  domain its own value, e.g. `"storageKey": "econometrics-2027"`. Changing it later hides
-  scripts that were saved under the old name.
-* **`webrBaseUrl`** (optional): only needed to load webR from somewhere else, such as the CDN.
-* URL parameters override the file, so one deployment can serve several courses:
-  `index.html?zip=week4.zip`, `?packages=ggplot2,zoo`, `?title=Week%204`.
-
-`example-course/` contains the source of the sample `public/files.zip`.
-
-## What students keep, and the Reset button
-
-* All files in the home folder are saved in the browser automatically: scripts (`.R`, `.Rmd`,
-  `.qmd`) in localStorage, everything else in IndexedDB. Only files that are new or differ
-  from the course zip are stored, so a teacher's later fixes to untouched files still reach
-  students. Empty folders are not kept.
-* **R variables are not kept**: after a reload, students run their script again.
-* **Projects** (menu in the top bar) are separate sets of files within one course, for
-  example one per assignment. A new project starts with the course files, or with the
-  contents of a zip that the student provides (*New project from zip*). Switching restarts R.
-* A project can be open in one browser tab at a time, because two tabs would overwrite each
-  other's files. A second tab offers to take over, or to open another project. (Browsers
-  support this check only on `https://` and `localhost`.)
-* If the browser refuses to store files (storage full or blocked), or a file is over 50 MB,
-  a red warning appears in the top bar with a button to download everything.
-* **Reset** (toolbar or Files pane) restores the original files of the project (the course
-  zip, or the zip it was created from) and removes all others. By default the student's
-  scripts are put back afterwards. Unticking *Keep my R scripts* gives a completely fresh
-  start. Optionally, the R workspace is cleared too.
-
-## Exam mode
-
-A link with `#exam=<key>` opens the app in exam mode, for example:
-
-```
-https://my-domain.com/webr-test/#exam=stats-2027&check=1a2b3c4d
-```
-
-1. The student downloads the handout (a zip file) from the exam system and opens the link.
-2. The app asks for the handout and starts a project with its files.
-3. **Download to hand in** gives a zip with all files, named after the key and the time.
-
-Reloading the page continues the same work. A new tab always shows the start screen, where
-earlier work for the same key can be continued or a new attempt can be started. *Remove my
-work from this browser* (in the exam menu) is meant for shared computers.
-
-### Making a handout (teacher mode)
-
-Open the app with `#teacher=true` and put the exam files in a project. **Create exam handout**
-then lets you choose the files and packages, and gives you the zip and the matching link.
-
-* **Preview as student** opens the handout in a new tab as a temporary project, before you
-  create it. It is separate from your own projects and from real attempts, and is deleted with
-  *Preview: close and delete*, or when you start another preview after closing the tab.
-* Files whose name suggests solutions, and hidden files, are not selected at first.
-* The link uses the address of the site you are on, so make the handout on the site that is
-  used for the exam.
-* Teacher mode is not protected; it gives no access to other people's files.
-
-### Settings in the link
-
-* **`exam`**: any name; it is shown to students. Use a different one for every exam.
-* **`check`** (optional): the first 8 characters of the zip's SHA-256. Students get a warning
-  if they choose another file, but can still continue. To find it, use `sha256sum handout.zip`,
-  or in PowerShell `(Get-FileHash handout.zip).Hash.Substring(0,8)`. It changes whenever the
-  zip is made again.
-* Combine it with URL parameters, which go before the `#`:
-  `index.html?packages=ggplot2,forecast#exam=stats-2027`. Fewer packages start faster.
-
-Exam mode is a convenience, not a security measure: students can change the link or open the
-normal app. Use it in an environment that limits network access. The app only needs access to
-its own site.
-
-## The Files pane
-
-The pane starts in the home folder, and the path always begins with a Home link. Folders
-outside home contain only R's own files. They can be reached after a `setwd()` with
-**More → Go to working directory**, and are view-only in the Files pane and the editor. R
-code can still change them; reloading the page restores them.
-
 ## Interrupting long computations
 
 The Stop button and `Ctrl+C` interrupt need webR's SharedArrayBuffer channel, which
@@ -208,8 +275,9 @@ Cross-Origin-Embedder-Policy: require-corp
 ```
 
 `public/_headers` does this on Netlify and Cloudflare Pages, and `npm run dev/preview` set
-them too. For Caddy, see [Web server configuration](#web-server-configuration). On hosts that cannot set headers (e.g. GitHub Pages), everything else still works;
-only the Stop button is disabled. An endless loop then requires a page reload.
+them too. For Caddy, see [Web server configuration](#web-server-configuration). On hosts that
+cannot set headers (e.g. GitHub Pages), everything else still works; only the Stop button is
+disabled. An endless loop then requires a page reload.
 
 ## License and publishing
 
@@ -234,12 +302,5 @@ in the About window, add `"repository": "https://github.com/..."` to `package.js
 `dist/`, the webR runtime, the package mirror and the package sources are not in git; the
 build makes them. Every `npm run build` fetches the newest package versions. For an exam,
 publish a `dist/` that you have tested, rather than building again on the host. To rebuild
-only the app with the packages you already have, use `npx vite build`.
-
-## Known limitations
-
-* Not every CRAN package exists as a WebAssembly build. The Packages pane shows which
-  configured packages failed to install. With the supplied list, `rugarch` fails: its
-  dependency `mclust` is not in the webR repository.
-* `readline()`/`menu()` and other interactive input are not supported in the console.
-* Help pages are plain text.
+only the app with the packages you already have, use
+`npm run licenses` followed by `npx vite build`.
