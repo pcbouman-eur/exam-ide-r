@@ -98,7 +98,8 @@ for (const f of fs.readdirSync(sourceOut)) if (!keep.has(f)) fs.rmSync(path.join
 // ------------------------------------------------------------- app source ---
 const appFiles = [
   'src', 'scripts', 'example-course', 'public/config.json', 'public/files.zip', 'public/_headers',
-  'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'README.md', 'LICENSE', '.gitignore',
+  'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'README.md', 'LICENSE', '.gitignore', '.gitattributes',
+  'wrangler.jsonc', '.github',
 ]
 const entries = {}
 const add = (rel) => {

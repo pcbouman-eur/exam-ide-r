@@ -12,7 +12,7 @@ built on [webR](https://docs.r-wasm.org/webr/latest/).
 
 **For teachers:** [Exams](#exams) · [Exam security](#exam-security) · [What students keep](#what-students-keep-and-the-reset-button) · [Course setup](#course-setup-configjson) · [Known limitations](#known-limitations)
 
-**For administrators and developers:** [Building](#building) · [Web server configuration](#web-server-configuration) · [License and publishing](#license-and-publishing)
+**For administrators and developers:** [Building](#building) · [Web server configuration](#web-server-configuration) · [Deploying to Cloudflare](#deploying-to-cloudflare) · [License and publishing](#license-and-publishing)
 
 Panes (resizable, layout remembered):
 
@@ -256,13 +256,50 @@ my-domain.com {
 Use `path_regexp` for the packages: in a Caddy `path` matcher such as `/repo/*.tgz`, the
 `*` does not match sub-folders.
 
-**Cloudflare Pages** reads the same settings from `public/_headers`. Its paths assume that
-the app is at the root of the site. **GitHub Pages** does not support custom headers: the
+**Cloudflare** (Workers and Pages) reads the same settings from `public/_headers`. Its paths
+assume that the app is at the root of the site. See [Deploying to Cloudflare](#deploying-to-cloudflare). **GitHub Pages** does not support custom headers: the
 app works, but without the Stop button and with short caching.
 
 If the app fails with `error occurred initialising the webR SharedBufferChannel worker`
 just after the isolation headers were added, the browser still has old files cached: reload
 once with Shift+F5.
+
+## Deploying to Cloudflare
+
+The workflow `.github/workflows/deploy.yml` publishes the site with Cloudflare Workers (static
+files only). Pushing code does not deploy anything; a version tag does:
+
+```bash
+git tag v1.0
+git push origin v1.0
+```
+
+1. GitHub builds the site and puts it on the **test address**,
+   `https://exam-ide-r-test.<account>.workers.dev`.
+2. Try it there. The workflow waits for you under **Actions** on GitHub.
+3. Click **Review deployments → Approve and deploy**. The same files, without a new build, go to
+   the **live address**, `https://exam-ide-r.<account>.workers.dev`, and are kept as `site.zip`
+   in a GitHub release. Or click **Reject**, and nothing goes live.
+
+**Going back to an earlier version:** open **Actions → Deploy → Run workflow** and enter the
+version, for example `v1.0`. It uses the files of that release and asks for approval too.
+
+Avoid going live during an exam period. Links made with teacher mode contain the address of
+the site they were made on, so make real handouts on the live address.
+
+### One-time setup
+
+1. **Cloudflare:** create an account and open *Workers & Pages* once, which gives you a
+   `<account>.workers.dev` address. Note the *Account ID* shown there.
+2. **Cloudflare:** create an API token (*Manage account → Account API tokens*) with only the
+   permission *Account → Workers Scripts → Edit*.
+3. **GitHub:** under *Settings → Secrets and variables → Actions*, add the repository secrets
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. **GitHub:** under *Settings → Environments*, create an environment called `production`,
+   tick *Required reviewers* and add yourself. Leave *Prevent self-review* off if you are the
+   only one. The workflow stops with an error if this step is missing.
+
+The names of the sites are in `wrangler.jsonc` (live) and in the workflow (test).
 
 ## Interrupting long computations
 
@@ -301,6 +338,7 @@ in the About window, add `"repository": "https://github.com/..."` to `package.js
 
 `dist/`, the webR runtime, the package mirror and the package sources are not in git; the
 build makes them. Every `npm run build` fetches the newest package versions. For an exam,
-publish a `dist/` that you have tested, rather than building again on the host. To rebuild
+publish a `dist/` that you have tested, rather than building again on the host (the workflow
+for Cloudflare does this). To rebuild
 only the app with the packages you already have, use
 `npm run licenses` followed by `npx vite build`.

@@ -1,0 +1,103 @@
+# Deploys to Cloudflare Workers, in two steps:
+#   1. A version tag (v1.0) builds the site once and puts it on the test address.
+#   2. After approval in GitHub, exactly the same files go live and are added to a release.
+# "Run workflow" with an earlier version does the same with the files of that release.
+# One-time setup: see "Deploying to Cloudflare" in README.md.
+name: Deploy
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to deploy again, for example v1.0
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+  WRANGLER: wrangler@4.177.0
+  WRANGLER_SEND_METRICS: 'false'
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  test:
+    name: Put on the test address
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check that going live needs approval
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/production" --jq '.protection_rules[].type' || true)
+          if ! grep -qx required_reviewers <<< "$rules"; then
+            echo "::error::Add required reviewers to the 'production' environment first (Settings > Environments). See README.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build
+        if: github.event_name == 'push'
+        run: |
+          npm ci
+          npm run build
+          (cd dist && zip -qr ../site.zip .)
+
+      - name: Get the files of the earlier release
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          gh release download "$VERSION" --pattern site.zip
+          unzip -q site.zip -d dist
+
+      - name: Deploy to the test address
+        run: npx --yes "$WRANGLER" deploy --name exam-ide-r-test --message "$VERSION"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: site.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  live:
+    name: Go live
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production # waits here for approval
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+
+      - name: Deploy the tested files
+        run: |
+          unzip -q site.zip -d dist
+          npx --yes "$WRANGLER" deploy --message "$VERSION"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Keep the files in a release
+        if: github.event_name == 'push'
+        run: gh release create "$VERSION" site.zip --verify-tag --title "$VERSION" --generate-notes

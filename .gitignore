@@ -5,3 +5,5 @@ public/webr-*/
 public/repo/
 public/source/
 public/licenses.html
+.wrangler/
+/site.zip

@@ -1,0 +1,10 @@
+// Cloudflare Workers settings: serves dist/ as a static site, without server code.
+// The workflow in .github/workflows/deploy.yml deploys it (see README.md).
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "exam-ide-r",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist" }
+}
