@@ -10,9 +10,25 @@ built on [webR](https://docs.r-wasm.org/webr/latest/).
   hand in.
 * **Without an exam link**, it is a general R environment for courses.
 
+## Try it
+
+The first visit takes longer, because R and the packages have to be downloaded.
+
+| Link | What you see |
+| --- | --- |
+| [Normal use](https://exam-ide-r.eur-exams-cdn.workers.dev/) | The R environment with a sample course project |
+| [Teacher mode](https://exam-ide-r.eur-exams-cdn.workers.dev/#teacher=true) | The same, with the **Create exam handout** button |
+| [Example exam](https://exam-ide-r.eur-exams-cdn.workers.dev/?packages=ggplot2#exam=example) | What a student sees. Use the [sample files](https://exam-ide-r.eur-exams-cdn.workers.dev/files.zip) as the handout |
+
+This is a prototype for demonstration, so do not keep your only copy of any work there.
+
+## Contents
+
 **For teachers:** [Exams](#exams) · [Exam security](#exam-security) · [What students keep](#what-students-keep-and-the-reset-button) · [Course setup](#course-setup-configjson) · [Known limitations](#known-limitations)
 
-**For administrators and developers:** [Building](#building) · [Web server configuration](#web-server-configuration) · [Deploying to Cloudflare](#deploying-to-cloudflare) · [License and publishing](#license-and-publishing)
+**For administrators and developers:** [Building](#building) · [Web server configuration](#web-server-configuration) · [Deploying to Cloudflare](#deploying-to-cloudflare) · [License and publishing](#license-and-publishing) · [Roadmap](ROADMAP.md)
+
+## Overview
 
 Panes (resizable, layout remembered):
 
