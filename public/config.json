@@ -1,0 +1,31 @@
+{
+  "title": "Exam IDE for R",
+  "zip": "files.zip",
+  "packages": [
+    "ggplot2",
+    "plyr",
+    "stargazer",
+    "reshape2",
+    "psych",
+    "ggpubr",
+    "rpart",
+    "rpart.plot",
+    "ROCR",
+    "randomForest",
+    "gbm",
+    "forecast",
+    "smooth",
+    "zoo",
+    "forecastHybrid",
+    "readxl",
+    "urca",
+    "rugarch",
+    "texreg"
+  ],
+  "attach": [],
+  "repoUrl": "repo/",
+  "repos": [
+    "repo/"
+  ],
+  "extraPackages": []
+}

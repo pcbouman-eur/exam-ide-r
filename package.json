@@ -1,0 +1,31 @@
+{
+  "name": "exam-ide-for-r",
+  "license": "MIT",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "vendor": "node scripts/vendor.mjs",
+    "licenses": "node scripts/licenses.mjs",
+    "prebuild": "node scripts/vendor.mjs && node scripts/licenses.mjs",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mdi/font": "^7.4.47",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "fflate": "^0.8.3",
+    "monaco-editor": "^0.57.0",
+    "splitpanes": "^4.1.2",
+    "vue": "^3.5.45",
+    "vuetify": "^3.13.7",
+    "webr": "^0.6.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "vite": "^8.3.8",
+    "vite-plugin-vuetify": "^2.1.3"
+  }
+}
