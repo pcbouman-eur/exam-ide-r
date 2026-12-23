@@ -37,7 +37,7 @@ Panes (resizable, layout remembered):
 | **Editor** (Monaco) | Tabs, R syntax highlighting, R-aware autocompletion, autosave. `Ctrl+Enter` runs the line/selection (multi-line statements are detected), `Ctrl+Shift+Enter` runs everything, `Ctrl+Shift+S` sources the file, `Alt+-` inserts `<-`. Markdown (`.md`) files have a Preview/Source toggle. |
 | **Console** (xterm.js) | R prompt with history (↑/↓), Tab completion, continuation prompts (`+`), multi-line paste, `Esc`/`Ctrl+C` to cancel or interrupt. |
 | **Environment / History** | Objects in the global environment grouped like RStudio. Click a data frame (or call `View(df)`) to open the data viewer. |
-| **Files / Plots / Packages / Help** | Browse, upload (drag and drop), download (also the whole folder as `.zip`), rename and delete files. Import data files with one click. Plots keep their history and can be downloaded as PNG. Help shows `?topic`. |
+| **Files / Plots / Packages / Help** | Browse, upload (drag and drop), download (also the whole folder as `.zip`), copy, rename and delete files. Import data files with one click. Plots keep their history and can be downloaded as PNG. Help shows `?topic`. |
 
 # For teachers
 
@@ -51,7 +51,8 @@ Ans). Questions and answers stay in the exam system; the app provides R.
 1. Open the app with `#teacher=true` after the address, for example
    `https://exam-ide.example.org/#teacher=true`.
 2. Put the exam files (scripts, data) in a project.
-3. Click **Create exam handout**, enter a name, and choose the files and packages.
+3. Click **Create exam handout**, enter a name, and choose the files, the packages and
+   [settings](#settings-in-the-handout).
 4. Use **Preview as student** to check what students will see. This opens the handout in a new
    tab, as a temporary project that is separate from your own.
 5. **Create and download** gives you the zip and the matching link. Put both in the exam system.
@@ -65,6 +66,24 @@ Good to know:
   used for the exam.
 * **Only list these** limits the list in the Packages pane. It does not change the start-up
   time, and students can still load other packages from the site.
+
+### Settings in the handout
+
+The dialog stores these in the zip, in `exam.json`. Do not write that file by hand. The app
+does not show it to students, and it is not part of what they hand in.
+
+* **Packages in the Packages pane:** all of the site's, or a selection.
+* **Load at start-up:** packages that are ready as if `library()` had been typed.
+* **read-only** (per file): students can open the file but not change, rename or delete it.
+  R refuses to write to it, and if R code deletes or replaces it, the original is put back
+  after the command, with a message in the console. To work with a changed version, students
+  can use **Make a copy** in the Files pane.
+
+These settings go before `config.json` and the link. Read-only guards against accidents; it is
+not a security measure. A student who edits the zip before opening it can change the settings,
+and then only gets the `check` warning. R code that unlocks a file with `Sys.chmod()` and
+locks it again is not detected. A copy of a read-only file made in R with `file.copy()` is
+read-only too, unless `copy.mode = FALSE` is given.
 
 ### Instructions in the handout
 
@@ -88,16 +107,15 @@ work from this browser* (in the exam menu) is meant for shared computers.
 ### Settings in the link
 
 The teacher dialog makes the link for you, for example
-`https://exam-ide.example.org/?packages=ggplot2,forecast#exam=stats-2027&check=1a2b3c4d`.
-`packages` sets the list in the Packages pane.
+`https://exam-ide.example.org/#exam=stats-2027&check=1a2b3c4d`.
 
 * **`exam`**: any name; it is shown to students. Use a different one for every exam.
 * **`check`** (optional): the first 8 characters of the zip's SHA-256. Students get a warning
   if they choose another file, but can still continue. To find it, use `sha256sum handout.zip`,
   or in PowerShell `(Get-FileHash handout.zip).Hash.Substring(0,8)`. It changes whenever the
   zip is made again.
-* Combine it with URL parameters, which go before the `#`:
-  `index.html?packages=ggplot2,forecast#exam=stats-2027`.
+* URL parameters go before the `#`, for example
+  `index.html?packages=ggplot2,forecast#exam=stats-2027`. The settings in a handout go first.
 
 ## Exam security
 
@@ -110,7 +128,7 @@ environment it does not need to.
 
 1. Students can only reach the exam system and the exact address of this app.
 2. They start with a clean browser profile, without earlier work or notes.
-3. They may use everything the app offers: R, the installed packages and their help pages.
+3. They may use everything the app offers: R, the packages on the site and their help pages.
 4. The site itself contains nothing they should not see, such as solutions in `files.zip`.
 
 **Why that is enough**

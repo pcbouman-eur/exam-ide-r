@@ -7,6 +7,7 @@ import { zipSync } from 'fflate'
 import ideTools from './ide-tools.R?raw'
 import { projects } from './projects'
 import { parseZip } from './zip'
+import { takeSettings } from './handout'
 import { getFiles, putFile, deleteFile, clearFiles, getHandout } from './store'
 
 export const HOME = '/home/web_user'
@@ -31,6 +32,7 @@ export const session = reactive({
   fsVersion: 0, // bumped whenever the file system may have changed
   resetVersion: 0, // bumped after a file-system reset (editor reloads tabs)
   cwd: HOME,
+  readOnly: [], // files of the handout that may not be changed, relative to home
   help: null, // { title, text, version }
   viewer: null, // { title, columns, rows, total }
   history: [],
@@ -256,6 +258,7 @@ export function runCode(code) {
       return 'error'
     } finally {
       await shelter.purge()
+      await enforceReadOnly()
       session.busy = false
     }
   }).then((status) => {
@@ -273,6 +276,7 @@ export function runQuiet(code) {
       for (const o of r.output) print(o.data + '\n', o.type)
     } finally {
       await shelter.purge()
+      await enforceReadOnly()
     }
   })
 }
@@ -435,8 +439,9 @@ export async function zipDirectory(dir = HOME) {
 }
 
 /** Zip these files from home, in a folder. The same files always give the same bytes. */
-export async function zipFilesOf(names, folder) {
+export async function zipFilesOf(names, folder, extra = {}) {
   const out = {}
+  for (const [name, data] of Object.entries(extra)) out[folder + name] = data
   for (const rel of [...names].sort()) out[folder + rel] = await readFile(`${HOME}/${rel}`)
   return zipSync(out, { mtime: new Date(2026, 0, 1) })
 }
@@ -494,17 +499,77 @@ async function loadHandout() {
   zipScripts = {}
   try {
     useZip((await getHandout(cfg.storageKey)).data)
+    applySettings()
   } catch (e) {
     console.error(e)
     print('The zip file of this project could not be loaded from this browser.\n', 'stderr')
   }
 }
 
+/** The settings in the handout go before those of the site and the link. */
+function applySettings() {
+  let settings
+  try {
+    settings = takeSettings(zipFiles)
+  } catch (e) {
+    console.error(e)
+    print('The settings in this handout could not be read.\n', 'stderr')
+    return
+  }
+  if (settings.packages) cfg.packages = settings.packages
+  if (settings.attach) cfg.attach = settings.attach
+  session.readOnly = settings.readOnly
+}
+
 async function extractZip() {
   for (const [rel, data] of Object.entries(zipFiles)) {
+    if (session.readOnly.includes(rel)) continue
     const path = `${HOME}/${rel}`
     await mkdirp(dirname(path))
     await webR.FS.writeFile(path, data)
+  }
+  for (const rel of session.readOnly) await writeOriginal(rel)
+}
+
+// ------------------------------------------------------- read-only files ---
+// R enforces the file permissions, so writing to such a file fails. It can still be
+// deleted or replaced, so after every command each one is checked: it must exist
+// and be read-only. The contents are not compared, to keep this cheap: changing
+// them otherwise takes a deliberate Sys.chmod(), which this does not try to stop.
+
+export function isReadOnly(path) {
+  return path.startsWith(HOME + '/') && session.readOnly.includes(path.slice(HOME.length + 1))
+}
+/** A read-only file, or a folder that contains one. */
+export function holdsReadOnly(path) {
+  return isReadOnly(path) || session.readOnly.some((rel) => `${HOME}/${rel}`.startsWith(path + '/'))
+}
+
+/** Put the file of the handout in place and protect it. */
+async function writeOriginal(rel) {
+  const path = `${HOME}/${rel}`
+  await withEnv('unlink(path, recursive = TRUE)', { path }, () => {})
+  await mkdirp(dirname(path))
+  await webR.FS.writeFile(path, zipFiles[rel])
+  await withEnv('Sys.chmod(path, "0444", use_umask = FALSE)', { path }, () => {})
+}
+
+/** Runs inside the queue. */
+async function enforceReadOnly() {
+  if (!session.readOnly.length) return
+  try {
+    const changed = await withEnv(
+      'which(!(!dir.exists(paths) & as.character(file.mode(paths)) == "444") %in% TRUE)', // NA: it is gone
+      { paths: session.readOnly.map((rel) => `${HOME}/${rel}`) },
+      (r) => r.toArray(),
+    )
+    for (const i of changed) {
+      const rel = session.readOnly[i - 1]
+      await writeOriginal(rel)
+      print(`${rel} is read-only: the original was put back.\n`, 'stderr')
+    }
+  } catch (e) {
+    console.error(e)
   }
 }
 
@@ -539,6 +604,7 @@ function restoreScripts() {
 
 async function writeStoredScripts() {
   for (const [rel, text] of Object.entries(storedScripts)) {
+    if (session.readOnly.includes(rel)) continue
     const path = `${HOME}/${rel}`
     await mkdirp(dirname(path))
     await webR.FS.writeFile(path, new TextEncoder().encode(text))
@@ -570,6 +636,7 @@ async function markFilesSaved() {
 async function restoreFiles() {
   try {
     for (const [rel, data] of Object.entries(await getFiles(cfg.storageKey))) {
+      if (session.readOnly.includes(rel)) continue
       const path = `${HOME}/${rel}`
       await mkdirp(dirname(path))
       await webR.FS.writeFile(path, data)
@@ -602,7 +669,8 @@ export const saveSoon = () => Promise.race([saveNow(), new Promise((r) => setTim
 async function snapshot() {
   if (!ready() || projects.lost) return
   unsaved = false
-  const found = await listHome()
+  // Read-only files always come from the handout, so they are not stored.
+  const found = (await listHome()).filter((f) => !session.readOnly.includes(f.name))
   const next = {}
   for (const { name: rel } of found.filter(isStoredScript)) {
     const text = toLF(new TextDecoder().decode(await readFile(`${HOME}/${rel}`)))
@@ -647,7 +715,7 @@ window.addEventListener('beforeunload', (e) => {
 
 /** Called by the editor on every (auto)save so nothing is lost on reload. */
 export function rememberScript(path, text) {
-  if (!path.startsWith(HOME + '/') || !SCRIPT_RE.test(path)) return
+  if (!path.startsWith(HOME + '/') || !SCRIPT_RE.test(path) || isReadOnly(path)) return
   if (text.length > MAX_SCRIPT_BYTES) return // stored by saveNow()
   const rel = path.slice(HOME.length + 1)
   if (zipScripts[rel] === text) delete storedScripts[rel]

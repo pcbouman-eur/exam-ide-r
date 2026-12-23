@@ -17,17 +17,20 @@
 
         <div class="head">Files in the handout ({{ chosen.length }} of {{ files.length }})</div>
         <div class="box">
-          <v-checkbox v-for="f in files" :key="f.name" v-model="ticks[f.name]" density="compact" hide-details color="primary">
-            <template #label>
-              <span class="mono">{{ f.name }}</span>
-              <span v-if="looksLikeSolution(f.name)" class="note text-error">may contain solutions</span>
-              <span v-else-if="isLeftover(f.name)" class="note">usually not needed</span>
-            </template>
-          </v-checkbox>
+          <div v-for="f in files" :key="f.name" class="file">
+            <v-checkbox v-model="ticks[f.name]" density="compact" hide-details color="primary" class="flex-grow-1">
+              <template #label>
+                <span class="mono">{{ f.name }}</span>
+                <span v-if="looksLikeSolution(f.name)" class="note text-error">may contain solutions</span>
+                <span v-else-if="isLeftover(f.name)" class="note">usually not needed</span>
+              </template>
+            </v-checkbox>
+            <v-checkbox v-model="locked[f.name]" :disabled="!ticks[f.name]" label="read-only" density="compact" hide-details color="primary" class="flex-grow-0" />
+          </div>
           <div v-if="!files.length" class="pa-3 text-medium-emphasis">This project has no files yet.</div>
         </div>
 
-        <div class="head">Packages</div>
+        <div class="head">Packages in the Packages pane</div>
         <v-radio-group v-model="allPackages" density="compact" hide-details inline>
           <v-radio :value="true" label="All" />
           <v-radio :value="false" label="Only list these" />
@@ -35,6 +38,12 @@
         <div v-if="!allPackages" class="box packages">
           <v-checkbox v-for="p in available" :key="p" v-model="packages" :value="p" :label="p" density="compact" hide-details color="primary" />
         </div>
+
+        <div class="head">Load at start-up</div>
+        <div class="box packages">
+          <v-checkbox v-for="p in available" :key="p" v-model="attach" :value="p" :label="p" density="compact" hide-details color="primary" />
+        </div>
+        <p class="text-caption text-medium-emphasis mt-1">As if the student had typed library(). Each one makes starting a little slower.</p>
 
         <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mt-4">{{ error }}</v-alert>
 
@@ -67,6 +76,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { session, listHome, readText, zipFilesOf } from '../r/session'
 import { createPreview } from '../r/projects'
 import { checkCode } from '../r/zip'
+import { SETTINGS_FILE, writeSettings } from '../r/handout'
 import { ui, toast, saveBlob } from '../ui'
 
 const show = ref(false)
@@ -79,6 +89,8 @@ const files = ref([])
 const ticks = reactive({})
 const allPackages = ref(true)
 const packages = ref([])
+const locked = reactive({}) // file name -> read-only for students
+const attach = ref([])
 
 const looksLikeSolution = (n) => /solution|answer|uitwerking|antwoord|oplossing/i.test(n)
 const isLeftover = (n) => /(^|\/)(\.[^/]+|Rplots\.pdf)$/i.test(n)
@@ -87,7 +99,7 @@ const available = computed(() => session.pkg.list.filter((p) => p.status !== 'un
 const usable = computed(() => key.value.trim() && chosen.value.length > 0)
 
 // A created link is only valid for exactly these choices.
-watch([key, chosen, allPackages, packages], () => {
+watch([key, chosen, allPackages, packages, attach, () => ({ ...locked })], () => {
   link.value = ''
 })
 
@@ -96,8 +108,13 @@ async function open() {
   error.value = ''
   link.value = ''
   await ui.saveEditors()
-  files.value = (await listHome()).sort((a, b) => a.name.localeCompare(b.name))
-  for (const { name } of files.value) ticks[name] ??= !looksLikeSolution(name) && !isLeftover(name)
+  // Settings are made here: a file of that name in the project is not handed out.
+  files.value = (await listHome()).filter((f) => f.name !== SETTINGS_FILE).sort((a, b) => a.name.localeCompare(b.name))
+  for (const { name } of files.value) {
+    ticks[name] ??= !looksLikeSolution(name) && !isLeftover(name)
+    locked[name] ??= session.readOnly.includes(name)
+  }
+  if (!attach.value.length) attach.value = session.config.attach.filter((p) => available.value.includes(p))
   if (!packages.value.length) packages.value = await usedPackages()
   show.value = true
 }
@@ -114,13 +131,22 @@ const slug = () => key.value.trim().replace(/[^\w.-]+/g, '_')
 
 // All files go in one folder: the app removes that again, and it keeps things tidy
 // for students who unpack the zip themselves.
-const makeZip = () => zipFilesOf(chosen.value, `${slug()}/`)
+const makeZip = () => zipFilesOf(chosen.value, `${slug()}/`, settingsFile())
+
+/** Only what differs from the site is written; without any, the zip has no settings. */
+function settingsFile() {
+  const settings = {}
+  if (!allPackages.value) settings.packages = packages.value
+  if ([...attach.value].sort().join() !== [...session.config.attach].sort().join()) settings.attach = attach.value
+  const readOnly = chosen.value.filter((name) => locked[name])
+  if (readOnly.length) settings.readOnly = readOnly
+  return Object.keys(settings).length ? { [SETTINGS_FILE]: writeSettings(settings) } : {}
+}
 
 function makeUrl(settings) {
   const query = new URLSearchParams(location.search)
   query.delete('zip')
-  query.delete('packages')
-  if (!allPackages.value) query.set('packages', packages.value.join(','))
+  query.delete('packages') // part of the settings in the zip
   const q = query.toString().replace(/%2C/g, ',')
   return `${location.origin}${location.pathname}${q ? `?${q}` : ''}#${new URLSearchParams(settings)}`
 }
@@ -185,6 +211,10 @@ async function copy() {
 .packages {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+}
+.file {
+  display: flex;
+  align-items: center;
 }
 .note {
   margin-left: 10px;

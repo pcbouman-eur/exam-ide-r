@@ -15,6 +15,7 @@
             {{ isR(t.path) ? 'mdi-language-r' : 'mdi-file-document-outline' }}
           </v-icon>
           <span>{{ t.name }}</span>
+          <v-icon v-if="isReadOnly(t.path)" size="12" class="ml-1" title="Read-only">mdi-lock-outline</v-icon>
           <v-icon size="14" class="ml-1 close" @click.stop="close(t.path)">mdi-close</v-icon>
         </div>
       </div>
@@ -26,7 +27,8 @@
       </v-tooltip>
     </div>
     <div v-if="active" class="editor-toolbar">
-      <v-btn prepend-icon="mdi-content-save-outline" :disabled="!active" @click="save(active)">Save</v-btn>
+      <span v-if="isReadOnly(active.path)" class="text-caption text-medium-emphasis px-3"><v-icon size="14">mdi-lock-outline</v-icon> Read-only</span>
+      <v-btn v-else prepend-icon="mdi-content-save-outline" @click="save(active)">Save</v-btn>
       <v-btn prepend-icon="mdi-download-outline" @click="downloadActive">Download</v-btn>
       <v-spacer />
       <v-btn-toggle v-if="isMd(active.path)" :model-value="showPreview" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="setPreview">
@@ -73,7 +75,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, markRaw }
 import monaco, { languageFor } from '../monaco'
 import {
   session, readText, writeFile, exists, sendToConsole, parseStatus, rememberScript,
-  basename, isInHome, listDir, HOME, loadJson, saveJson,
+  basename, isInHome, isReadOnly, listDir, HOME, loadJson, saveJson,
 } from '../r/session'
 import MarkdownPreview from './MarkdownPreview.vue'
 import { ui, toast } from '../ui'
@@ -140,7 +142,7 @@ function activate(path, focus = true) {
   const entry = models.get(path)
   if (entry && editor.value) {
     editor.value.setModel(entry.model)
-    editor.value.updateOptions({ readOnly: !isInHome(path) }) // R's own files are view-only
+    editor.value.updateOptions({ readOnly: !isInHome(path) || isReadOnly(path) }) // also R's own files
     if (entry.viewState) editor.value.restoreViewState(entry.viewState)
     if (preview.value[path]) previewText.value = entry.model.getValue()
     else if (focus) editor.value.focus()
@@ -172,6 +174,7 @@ async function save(tab) {
   const entry = models.get(tab?.path)
   if (!entry) return
   clearTimeout(entry.saveTimer)
+  if (isReadOnly(tab.path)) return
   const text = entry.model.getValue()
   rememberScript(tab.path, text)
   await writeFile(tab.path, text)

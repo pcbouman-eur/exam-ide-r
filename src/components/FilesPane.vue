@@ -59,7 +59,7 @@
       </div>
       <div v-for="f in entries" :key="f.name" class="row" @click="openEntry(f)">
         <v-icon size="18" :color="f.dir ? 'amber-darken-2' : iconColor(f.name)">{{ icon(f) }}</v-icon>
-        <span class="name" :title="f.name">{{ f.name }}</span>
+        <span class="name" :title="f.name">{{ f.name }}<v-icon v-if="isReadOnly(join(f.name))" size="13" class="ml-1" title="Read-only">mdi-lock-outline</v-icon></span>
         <span class="size">{{ f.dir ? '' : formatSize(f.size) }}</span>
         <span class="mtime">{{ f.mtime }}</span>
         <v-menu location="bottom end">
@@ -70,9 +70,10 @@
             <v-list-item v-if="!f.dir && isText(f.name)" prepend-icon="mdi-pencil-outline" title="Open in editor" @click="openInEditor(f)" />
             <v-list-item v-if="!f.dir" prepend-icon="mdi-download-outline" title="Download" @click="download(f)" />
             <v-list-item v-if="isData(f.name)" prepend-icon="mdi-table-arrow-down" title="Import into R…" @click="importData(f)" />
-            <v-list-item v-if="inHome" prepend-icon="mdi-form-textbox" title="Rename" @click="promptName('rename', f)" />
+            <v-list-item v-if="inHome && !f.dir" prepend-icon="mdi-content-duplicate" title="Make a copy" @click="promptName('copy', f)" />
+            <v-list-item v-if="inHome && !holdsReadOnly(join(f.name))" prepend-icon="mdi-form-textbox" title="Rename" @click="promptName('rename', f)" />
             <v-list-item prepend-icon="mdi-content-copy" title="Copy path to console" @click="copyPath(f)" />
-            <v-list-item v-if="inHome" prepend-icon="mdi-delete-outline" title="Delete" base-color="error" @click="toDelete = f" />
+            <v-list-item v-if="inHome && !holdsReadOnly(join(f.name))" prepend-icon="mdi-delete-outline" title="Delete" base-color="error" @click="toDelete = f" />
           </v-list>
         </v-menu>
       </div>
@@ -114,7 +115,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import {
   session, HOME, listDir, readFile, writeFile, makeDir, removePath, renamePath, setWorkingDir,
-  dirname, basename, isInHome, forgetScript, sendToConsole,
+  dirname, basename, isInHome, exists, isReadOnly, holdsReadOnly, forgetScript, sendToConsole,
 } from '../r/session'
 import { ui, toast, saveBlob, downloadHome } from '../ui'
 
@@ -255,10 +256,12 @@ async function onDrop(ev) {
 }
 
 async function uploadFiles(files) {
-  for (const file of files) {
+  const allowed = files.filter((f) => !holdsReadOnly(join(f.name)))
+  for (const file of allowed) {
     await writeFile(join(file.name), new Uint8Array(await file.arrayBuffer()))
   }
-  if (files.length) toast(`Uploaded ${files.length} file${files.length > 1 ? 's' : ''}`)
+  if (allowed.length < files.length) toast('Read-only files cannot be replaced', 'error')
+  else if (files.length) toast(`Uploaded ${files.length} file${files.length > 1 ? 's' : ''}`)
 }
 
 function promptName(mode, target = null) {
@@ -266,9 +269,19 @@ function promptName(mode, target = null) {
     show: true,
     mode,
     target,
-    title: { folder: 'New folder', script: 'New R script', rename: `Rename ${target?.name}` }[mode],
-    value: mode === 'rename' ? target.name : mode === 'script' ? nextScriptName() : 'new-folder',
+    title: { folder: 'New folder', script: 'New R script', rename: `Rename ${target?.name}`, copy: `Copy ${target?.name}` }[mode],
+    value: mode === 'rename' ? target.name : mode === 'copy' ? copyName(target.name) : mode === 'script' ? nextScriptName() : 'new-folder',
   })
+}
+
+/** data.csv -> data-copy.csv, or data-copy2.csv if that is taken. */
+function copyName(name) {
+  const [, base, ext] = name.match(/^(.+?)(\.[^.]*)?$/)
+  const names = new Set(entries.value.map((e) => e.name))
+  let i = 1
+  const candidate = () => `${base}-copy${i > 1 ? i : ''}${ext || ''}`
+  while (names.has(candidate())) i++
+  return candidate()
 }
 
 function nextScriptName() {
@@ -283,6 +296,7 @@ async function confirmName() {
   if (!value || value.includes('/')) return
   nameDialog.show = false
   const path = join(value)
+  if (holdsReadOnly(path)) return toast(`${value} is read-only`, 'error')
   if (nameDialog.mode === 'folder') await makeDir(path)
   else if (nameDialog.mode === 'script') {
     const name = /\.[A-Za-z]+$/.test(value) ? value : value + '.R'
@@ -290,6 +304,10 @@ async function confirmName() {
     if (entries.value.some((e) => e.name === name)) return toast(`${name} already exists`, 'error')
     await writeFile(p, '')
     ui.openFile(p)
+  } else if (nameDialog.mode === 'copy') {
+    // A new file with the same contents is writable, also when the original is not.
+    if (await exists(path)) return toast(`${value} already exists`, 'error')
+    await writeFile(path, await readFile(join(nameDialog.target.name)))
   } else if (nameDialog.mode === 'rename') {
     const from = join(nameDialog.target.name)
     if (isScript(nameDialog.target.name)) forgetScript(from)
