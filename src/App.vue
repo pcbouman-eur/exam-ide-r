@@ -144,6 +144,7 @@
     </v-dialog>
 
     <ExamStart />
+    <TeacherStart />
     <LoadingScreen v-if="loading" />
     <AboutDialog />
     <DataViewer />
@@ -166,6 +167,7 @@ import ProjectMenu from './components/ProjectMenu.vue'
 import ExamMenu from './components/ExamMenu.vue'
 import HandoutDialog from './components/HandoutDialog.vue'
 import ExamStart from './components/ExamStart.vue'
+import TeacherStart from './components/TeacherStart.vue'
 import LoadingScreen from './components/LoadingScreen.vue'
 import { session, start, resetFileSystem, hasCourseZip, loadJson, saveJson } from './r/session'
 import { projects, openProject, switchProject, createProject, takeOver, leaveProject } from './r/projects'

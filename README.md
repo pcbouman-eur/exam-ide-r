@@ -50,7 +50,10 @@ Ans). Questions and answers stay in the exam system; the app provides R.
 
 1. Open the app with `#teacher=true` after the address, for example
    `https://exam-ide.example.org/#teacher=true`.
-2. Put the exam files (scripts, data) in a project.
+   When teacher mode starts, you can begin with a small demo exam, with an empty project,
+   or continue with the project you had.
+2. Put the exam files (scripts, data) in a project. Files that only you need, such as model
+   solutions, can be there too: leave them out of the handout in the next step.
 3. Click **Create exam handout**, enter a name, and choose the files, the packages and
    [settings](#settings-in-the-handout).
 4. Use **Preview as student** to check what students will see. This opens the handout in a new

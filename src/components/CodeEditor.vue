@@ -56,7 +56,25 @@
     <div class="pane-body">
       <div ref="host" class="editor-host" :style="{ visibility: active && !showPreview ? 'visible' : 'hidden' }" />
       <MarkdownPreview v-if="showPreview" :path="active.path" :text="previewText" />
-      <div v-if="!active" class="empty">
+      <div v-if="!active && noFiles" class="empty">
+        <v-icon size="48" color="grey-lighten-1">mdi-school-outline</v-icon>
+        <div class="guide text-body-2 mt-3">
+          <p class="font-weight-medium">This project has no files yet. To make an exam:</p>
+          <ol>
+            <li>
+              Add the files for students: drop them on the <b>Files</b> pane, or
+              <a href="#" @click.prevent="ui.newScript()">create a new R script</a>.
+              A file called <code>README.md</code> is shown to students when they start.
+            </li>
+            <li>
+              Add files that only you need, such as model solutions, to test the exam. Files with
+              <i>solution</i> or <i>answer</i> in the name are not selected for the handout.
+            </li>
+            <li>Click <b>Create exam handout</b>, check which files are selected, and try it with <b>Preview as student</b>.</li>
+          </ol>
+        </div>
+      </div>
+      <div v-else-if="!active" class="empty">
         <v-icon size="48" color="grey-lighten-1">mdi-language-r</v-icon>
         <div class="text-body-2 text-medium-emphasis mt-2">
           Open a file from the <b>Files</b> pane, or
@@ -75,10 +93,11 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, markRaw }
 import monaco, { languageFor } from '../monaco'
 import {
   session, readText, writeFile, exists, sendToConsole, parseStatus, rememberScript,
-  basename, isInHome, isReadOnly, listDir, HOME, loadJson, saveJson,
+  basename, isInHome, isReadOnly, listDir, listHome, HOME, loadJson, saveJson,
 } from '../r/session'
 import MarkdownPreview from './MarkdownPreview.vue'
 import { ui, toast } from '../ui'
+import { projects } from '../r/projects'
 
 const host = ref(null)
 const tabs = ref([]) // { path, name }
@@ -89,6 +108,14 @@ let resizeObs = null
 
 const active = computed(() => tabs.value.find((t) => t.path === activePath.value) || null)
 const rReady = computed(() => session.phase === 'ready')
+// In teacher mode, a project without files gets an explanation of what to put in it.
+const noFiles = ref(false)
+watch(
+  () => [session.phase, session.fsVersion],
+  async () => {
+    if (projects.teacher && session.phase === 'ready') noFiles.value = (await listHome()).length === 0
+  },
+)
 const isR = (p) => /\.(r|rprofile)$/i.test(p)
 const stateKey = () => `${session.config.storageKey}:editor`
 
@@ -396,6 +423,16 @@ defineExpose({ openFile, saveAll })
 .editor-host {
   position: absolute;
   inset: 0;
+}
+.guide {
+  max-width: 460px;
+  text-align: left;
+}
+.guide ol {
+  padding-left: 20px;
+}
+.guide li {
+  margin-top: 8px;
 }
 .empty {
   position: absolute;
