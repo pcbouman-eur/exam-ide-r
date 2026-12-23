@@ -29,6 +29,10 @@
       <v-btn prepend-icon="mdi-content-save-outline" :disabled="!active" @click="save(active)">Save</v-btn>
       <v-btn prepend-icon="mdi-download-outline" @click="downloadActive">Download</v-btn>
       <v-spacer />
+      <v-btn-toggle v-if="isMd(active.path)" :model-value="showPreview" mandatory density="compact" variant="outlined" divided color="primary" @update:model-value="setPreview">
+        <v-btn :value="true" size="small" class="text-none" prepend-icon="mdi-eye-outline">Preview</v-btn>
+        <v-btn :value="false" size="small" class="text-none" prepend-icon="mdi-pencil-outline">Source</v-btn>
+      </v-btn-toggle>
       <template v-if="isR(active.path)">
         <v-tooltip text="Run current line or selection (Ctrl+Enter)">
           <template #activator="{ props }">
@@ -48,7 +52,8 @@
       </template>
     </div>
     <div class="pane-body">
-      <div ref="host" class="editor-host" :style="{ visibility: active ? 'visible' : 'hidden' }" />
+      <div ref="host" class="editor-host" :style="{ visibility: active && !showPreview ? 'visible' : 'hidden' }" />
+      <MarkdownPreview v-if="showPreview" :path="active.path" :text="previewText" />
       <div v-if="!active" class="empty">
         <v-icon size="48" color="grey-lighten-1">mdi-language-r</v-icon>
         <div class="text-body-2 text-medium-emphasis mt-2">
@@ -68,8 +73,9 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, markRaw }
 import monaco, { languageFor } from '../monaco'
 import {
   session, readText, writeFile, exists, sendToConsole, parseStatus, rememberScript,
-  basename, isInHome, HOME, loadJson, saveJson,
+  basename, isInHome, listDir, HOME, loadJson, saveJson,
 } from '../r/session'
+import MarkdownPreview from './MarkdownPreview.vue'
 import { ui, toast } from '../ui'
 
 const host = ref(null)
@@ -84,8 +90,22 @@ const rReady = computed(() => session.phase === 'ready')
 const isR = (p) => /\.(r|rprofile)$/i.test(p)
 const stateKey = () => `${session.config.storageKey}:editor`
 
+// Markdown files are shown formatted, unless the user chose to see the source.
+const isMd = (p) => /\.md$/i.test(p)
+const preview = ref({}) // path -> boolean
+const previewText = ref('')
+const showPreview = computed(() => !!active.value && !!preview.value[activePath.value])
+
+function setPreview(on) {
+  preview.value[activePath.value] = on
+  if (on) previewText.value = models.get(activePath.value).model.getValue()
+  else editor.value.focus()
+  persistTabs()
+}
+
 function persistTabs() {
-  saveJson(stateKey(), { open: tabs.value.map((t) => t.path), active: activePath.value })
+  const open = tabs.value.map((t) => t.path)
+  saveJson(stateKey(), { open, active: activePath.value, source: open.filter((p) => isMd(p) && !preview.value[p]) })
 }
 
 async function openFile(path, { focus = true } = {}) {
@@ -106,6 +126,8 @@ async function openFile(path, { focus = true } = {}) {
       entry.saveTimer = setTimeout(() => save({ path }), 500)
     })
     models.set(path, entry)
+    // An empty file is one to write in, so it starts as source.
+    preview.value[path] ??= isMd(path) && text.trim() !== ''
     tabs.value.push({ path, name: basename(path) })
   }
   activate(path, focus)
@@ -120,7 +142,8 @@ function activate(path, focus = true) {
     editor.value.setModel(entry.model)
     editor.value.updateOptions({ readOnly: !isInHome(path) }) // R's own files are view-only
     if (entry.viewState) editor.value.restoreViewState(entry.viewState)
-    if (focus) editor.value.focus()
+    if (preview.value[path]) previewText.value = entry.model.getValue()
+    else if (focus) editor.value.focus()
   }
   persistTabs()
 }
@@ -132,6 +155,7 @@ async function close(path) {
     await save({ path })
     entry.model.dispose()
     models.delete(path)
+    delete preview.value[path]
   }
   const i = tabs.value.findIndex((t) => t.path === path)
   if (i >= 0) tabs.value.splice(i, 1)
@@ -218,11 +242,19 @@ async function sourceFile() {
 // ---------------------------------------------------- life cycle & resets ---
 async function restoreTabs() {
   const st = loadJson(stateKey(), null)
-  if (!st) return
+  if (!st) return openReadme()
+  for (const p of st.source || []) preview.value[p] = false
   for (const p of st.open || []) {
     if (await exists(p)) await openFile(p, { focus: false })
   }
   if (st.active && models.has(st.active)) activate(st.active, false)
+}
+
+/** A handout that is opened for the first time shows its README. */
+async function openReadme() {
+  if (!session.config.handout) return
+  const readme = (await listDir(HOME)).find((f) => !f.dir && /^readme\.md$/i.test(f.name))
+  if (readme) await openFile(`${HOME}/${readme.name}`, { focus: false })
 }
 
 async function reloadAll() {
@@ -241,6 +273,7 @@ async function reloadAll() {
       clearTimeout(entry.saveTimer) // not a user edit: no need to save again
     }
   }
+  if (showPreview.value) previewText.value = models.get(activePath.value)?.model.getValue() ?? ''
   if (!models.has(activePath.value)) {
     activePath.value = null
     if (tabs.value.length) activate(tabs.value[0].path, false)

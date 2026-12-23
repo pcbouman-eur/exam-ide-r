@@ -34,7 +34,7 @@ Panes (resizable, layout remembered):
 
 | Pane | What it does |
 | --- | --- |
-| **Editor** (Monaco) | Tabs, R syntax highlighting, R-aware autocompletion, autosave. `Ctrl+Enter` runs the line/selection (multi-line statements are detected), `Ctrl+Shift+Enter` runs everything, `Ctrl+Shift+S` sources the file, `Alt+-` inserts `<-`. |
+| **Editor** (Monaco) | Tabs, R syntax highlighting, R-aware autocompletion, autosave. `Ctrl+Enter` runs the line/selection (multi-line statements are detected), `Ctrl+Shift+Enter` runs everything, `Ctrl+Shift+S` sources the file, `Alt+-` inserts `<-`. Markdown (`.md`) files have a Preview/Source toggle. |
 | **Console** (xterm.js) | R prompt with history (↑/↓), Tab completion, continuation prompts (`+`), multi-line paste, `Esc`/`Ctrl+C` to cancel or interrupt. |
 | **Environment / History** | Objects in the global environment grouped like RStudio. Click a data frame (or call `View(df)`) to open the data viewer. |
 | **Files / Plots / Packages / Help** | Browse, upload (drag and drop), download (also the whole folder as `.zip`), rename and delete files. Import data files with one click. Plots keep their history and can be downloaded as PNG. Help shows `?topic`. |
@@ -65,6 +65,14 @@ Good to know:
   used for the exam.
 * **Only list these** limits the list in the Packages pane. It does not change the start-up
   time, and students can still load other packages from the site.
+
+### Instructions in the handout
+
+A handout can contain Markdown files, for example instructions or a description of the data.
+A `README.md` at the top of the handout opens in preview when the student starts. Headings,
+tables, code blocks, links to other files in the handout and images from the handout are
+shown. Images from other websites are not loaded, and scripts and styling in the file are
+removed. Formulas are not rendered. Students can switch to the source and edit it.
 
 ### What students do
 

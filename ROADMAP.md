@@ -6,10 +6,22 @@ Comments are welcome as a GitHub issue.
 
 | Idea | Useful when | Effort |
 | --- | --- | --- |
+| [R Markdown and Quarto](#r-markdown-and-quarto) | A course uses `.Rmd` or `.qmd` files | Medium |
 | [Fixed package versions](#fixed-package-versions) | The app is used for real exams | Small |
 | [Patches for webR packages](#patches-for-webr-packages) | A course needs a package such as `rugarch` | Medium |
 | [Own package builds](#own-package-builds) | A course needs a package such as `opera` | Large |
 | [Packages for desktop R](#packages-for-desktop-r) | Students also use RStudio or another desktop R | Medium |
+
+## R Markdown and Quarto
+
+**Why:** `.Rmd` and `.qmd` files mix text and R code, and are common in teaching. The app can
+edit them, but has no way to run their code chunks.
+
+**How:** first a command to run a chunk, and Ctrl+Enter inside chunks. Turning a whole file into
+a document ("knitting") is a separate, larger step.
+
+**Keep in mind:** standard R Markdown and Quarto rely on programs outside R (Pandoc, Quarto), so
+a rendered document would probably differ from the one made by RStudio.
 
 ## Fixed package versions
 
