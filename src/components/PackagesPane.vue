@@ -1,21 +1,19 @@
 <template>
   <div class="pkgs">
     <div class="px-3 py-2 text-caption text-medium-emphasis">
-      <template v-if="session.pkg.running">Installing course packages ({{ session.pkg.done }} / {{ session.pkg.list.length }})…</template>
-      <template v-else-if="session.pkg.list.length">These packages are installed. Load one with <code>library(name)</code> or the button.</template>
-      <template v-else>No course packages configured. Use <code>webr::install("name")</code> to install more.</template>
+      <template v-if="session.pkg.list.length">Load a package with <code>library(name)</code> or the button. The first time takes a little longer.</template>
+      <template v-else>No course packages configured. Use <code>library(name)</code> to load one.</template>
     </div>
     <v-list density="compact" class="py-0">
       <v-list-item v-for="p in session.pkg.list" :key="p.name" :title="p.name">
         <template #prepend>
-          <v-progress-circular v-if="p.status === 'installing'" indeterminate size="16" width="2" color="primary" class="mr-4" />
-          <v-icon v-else-if="p.status === 'installed'" color="success" size="18">mdi-check-circle</v-icon>
-          <v-icon v-else-if="p.status === 'failed'" color="error" size="18">mdi-alert-circle</v-icon>
-          <v-icon v-else color="grey-lighten-1" size="18">mdi-clock-outline</v-icon>
+          <v-icon v-if="p.status === 'loaded'" color="success" size="18" title="Loaded">mdi-check-circle</v-icon>
+          <v-icon v-else-if="p.status === 'unavailable'" color="error" size="18" title="Not available">mdi-alert-circle</v-icon>
+          <v-icon v-else color="grey-lighten-1" size="18" title="Available">mdi-circle-outline</v-icon>
         </template>
-        <template #append>
-          <v-btn v-if="p.status === 'installed'" class="text-none" @click="sendToConsole(`library(${p.name})`)">library()</v-btn>
-          <v-btn v-if="p.status === 'installed'" icon="mdi-help-circle-outline" @click="showHelp(p.name, true)" />
+        <template v-if="p.status !== 'unavailable'" #append>
+          <v-btn v-if="!p.attached" class="text-none" :disabled="session.phase !== 'ready'" @click="sendToConsole(`library(${p.name})`)">library()</v-btn>
+          <v-btn icon="mdi-help-circle-outline" :disabled="session.phase !== 'ready'" @click="showHelp(p.name)" />
         </template>
       </v-list-item>
     </v-list>
@@ -26,7 +24,7 @@
 import { session, sendToConsole, runQuiet } from '../r/session'
 
 function showHelp(name) {
-  runQuiet(`print(utils::help(package = "${name}"))`)
+  runQuiet(`.ide_need("${name}"); print(utils::help(package = "${name}"))`)
 }
 </script>
 

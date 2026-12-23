@@ -11,6 +11,54 @@ local({
     txt
   }
 
+  # Packages are installed from the site's repository when they are first used.
+  # webr::shim_install() is not used for this: its library() does not handle
+  # character.only = TRUE, library() or library(help = ...).
+  tools$.ide_available <- function() {
+    ver <- sub("\\.[^.]+$", "", as.character(getRversion()))
+    contrib <- sprintf("%s/bin/emscripten/contrib/%s", sub("/$", "", getOption("webr_pkg_repos")), ver)
+    # The warning is about PACKAGES.rds, which is optional.
+    rownames(suppressWarnings(utils::available.packages(contriburl = contrib)))
+  }
+
+  tools$.ide_installed <- function(pkg) length(find.package(pkg, quiet = TRUE)) > 0
+
+  # Install what is missing. Unknown names are left to R, which reports them.
+  tools$.ide_need <- function(pkgs) {
+    for (pkg in pkgs) {
+      if (is.na(pkg) || !nzchar(pkg) || .ide_installed(pkg) || !pkg %in% .ide_available()) next
+      # Sent straight to the page: console output only arrives when the command is done.
+      webr::eval_js(sprintf("Module.webr.channel.write({ type: 'ideInstall', data: { name: %s } });",
+                            encodeString(pkg, quote = '"')))
+      webr::install(pkg, quiet = TRUE)
+    }
+  }
+
+  # library() and require(): find out which package is asked for, install it,
+  # then run the original call where it was made.
+  tools$.ide_attach_call <- function(fun, call, envir) {
+    call[[1L]] <- fun
+    args <- match.call(get(as.character(fun[[3L]]), baseenv()), call, envir = envir)
+    if (!is.null(args$package)) {
+      only <- !is.null(args$character.only) && isTRUE(eval(args$character.only, envir))
+      .ide_need(if (only) eval(args$package, envir) else as.character(args$package))
+    }
+    eval(call, envir)
+  }
+  tools$library <- function(...) .ide_attach_call(quote(base::library), sys.call(), parent.frame())
+  tools$require <- function(...) .ide_attach_call(quote(base::require), sys.call(), parent.frame())
+  tools$requireNamespace <- function(package, ...) {
+    .ide_need(package)
+    base::requireNamespace(package, ...)
+  }
+
+  # What the Packages pane shows.
+  tools$.ide_packages <- function(pkgs) {
+    available <- .ide_available() # empty if the index could not be fetched
+    list(loaded = loadedNamespaces(), attached = sub("^package:", "", grep("^package:", search(), value = TRUE)),
+         unavailable = if (length(available)) pkgs[!pkgs %in% available & !vapply(pkgs, .ide_installed, logical(1))] else character())
+  }
+
   # Evaluate `code` (a single string) like the R REPL would: expression by
   # expression, auto-printing visible values, reporting messages, warnings and
   # errors on stderr. Returns "incomplete", "error" or "ok".
@@ -29,7 +77,15 @@ local({
       failed <- FALSE
       withCallingHandlers(
         tryCatch({
-          res <- withVisible(eval(expr, globalenv()))
+          # pkg::name of a package that is not installed yet: install it and retry.
+          # This handler has to be inside tryCatch, which would otherwise win.
+          res <- withCallingHandlers(
+            withVisible(eval(expr, globalenv())),
+            packageNotFoundError = function(cnd) {
+              .ide_need(cnd$package)
+              if (.ide_installed(cnd$package)) tryInvokeRestart("retry_loadNamespace")
+            }
+          )
           if (res$visible) {
             if (isS4(res$value)) methods::show(res$value) else print(res$value)
           }

@@ -23,7 +23,8 @@ export const session = reactive({
   phaseText: 'Starting R…',
   busy: false,
   canInterrupt: false,
-  pkg: { list: [], done: 0, running: false },
+  // list: the course packages. done/total/running: the ones loaded at start-up.
+  pkg: { list: [], done: 0, total: 0, running: false },
   env: [],
   plots: [], // { id, url }
   plotIndex: -1,
@@ -96,6 +97,7 @@ export async function start(config) {
       options(device = function(...) webr::canvas(width = ${PLOT_W}, height = ${PLOT_H}, bg = "white", ...),
               help_type = "text", width = 80, menu.graphics = FALSE)
       options(repos = c(${cfg.repos.map((r) => JSON.stringify(r)).join(', ')}))
+      options(webr_pkg_repos = getOption("repos"))
       webr::pager_install()
       webr::viewer_install()
     `)
@@ -110,14 +112,15 @@ export async function start(config) {
     await markFilesSaved()
     await webR.evalRVoid(`setwd("${HOME}")`)
 
-    session.pkg.running = config.packages.length > 0
+    session.pkg.list = [...new Set([...cfg.packages, ...cfg.attach])].map((name) => ({ name, status: 'available', attached: false }))
+    session.pkg.running = cfg.attach.length > 0
     session.phase = 'ready'
     session.phaseText = 'Ready'
     print(`${(await evalString('R.version.string'))} running in your browser via webR ${webR.version}.\n` +
       'Your files are kept in this browser. Variables are not: run your script again after reloading the page.\n\n', 'info')
     refreshEnv()
     session.fsVersion++
-    installPackages(cfg.packages, cfg.attach)
+    attachPackages(cfg.attach)
   } catch (e) {
     console.error(e)
     session.phase = 'failed'
@@ -125,31 +128,32 @@ export async function start(config) {
   }
 }
 
-async function installPackages(pkgs, attach = []) {
-  session.pkg.list = pkgs.map((name) => ({ name, status: 'waiting' }))
+// Other packages are installed when first used (see ide-tools.R).
+async function attachPackages(names) {
   session.pkg.done = 0
-  if (!pkgs.length) return
-  session.pkg.running = true
-  for (const p of session.pkg.list) {
-    p.status = 'installing'
-    try {
-      await enqueue(() => webR.installPackages([p.name], { quiet: true, mount: true, repos: cfg.repos }))
-      // Only check that it is there: loading every namespace here would add ~10 s to each page load.
-      const ok = await enqueue(() => evalString(`as.character(length(find.package("${p.name}", quiet = TRUE)) > 0)`))
-      p.status = ok === 'TRUE' ? 'installed' : 'failed'
-    } catch (e) {
-      console.error(e)
-      p.status = 'failed'
-    }
+  session.pkg.total = names.length
+  const failed = []
+  for (const name of names) {
+    await runQuiet(`suppressPackageStartupMessages(library(${name}))`).catch((e) => console.error(e))
+    if ((await enqueue(() => evalString(`as.character("package:${name}" %in% search())`))) !== 'TRUE') failed.push(name)
     session.pkg.done++
   }
-  const failed = session.pkg.list.filter((p) => p.status === 'failed').map((p) => p.name)
-  if (failed.length) print(`Some packages could not be installed: ${failed.join(', ')}\n`, 'stderr')
-  for (const name of attach) {
-    await runQuiet(`suppressPackageStartupMessages(library(${name}))`)
-  }
-  if (attach.length) refreshEnv()
+  if (failed.length) print(`Some packages could not be loaded: ${failed.join(', ')}\n`, 'stderr')
+  if (names.length) refreshEnv()
   session.pkg.running = false
+}
+
+/** Update which course packages are loaded in this R session. */
+function refreshPackages() {
+  return enqueue(() =>
+    withEnv('.ide_packages(as.character(pkgs))', { pkgs: session.pkg.list.map((p) => p.name) }, (r) => r.toJs()),
+  ).then((state) => {
+    const [loaded, attached, unavailable] = state.values.map((v) => v.values)
+    for (const p of session.pkg.list) {
+      p.status = unavailable.includes(p.name) ? 'unavailable' : loaded.includes(p.name) ? 'loaded' : 'available'
+      p.attached = attached.includes(p.name)
+    }
+  }).catch((e) => console.error(e))
 }
 
 // ------------------------------------------------------------ read loop ---
@@ -173,6 +177,9 @@ async function readLoop() {
         break
       case 'canvas':
         handleCanvas(msg.data)
+        break
+      case 'ideInstall':
+        print(`Installing package ${msg.data.name}…\n`, 'info')
         break
       case 'pager':
         showPager(msg.data)
@@ -294,6 +301,7 @@ export async function complete(line, cursor) {
 }
 
 export function refreshEnv() {
+  if (session.pkg.list.length) refreshPackages()
   return enqueue(async () => {
     const r = await webR.evalR('.ide_env()')
     try {

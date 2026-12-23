@@ -30,7 +30,7 @@
         <div class="head">Packages</div>
         <v-radio-group v-model="allPackages" density="compact" hide-details inline>
           <v-radio :value="true" label="All" />
-          <v-radio :value="false" label="Only these (starts faster)" />
+          <v-radio :value="false" label="Only list these" />
         </v-radio-group>
         <div v-if="!allPackages" class="box packages">
           <v-checkbox v-for="p in available" :key="p" v-model="packages" :value="p" :label="p" density="compact" hide-details color="primary" />
@@ -83,7 +83,7 @@ const packages = ref([])
 const looksLikeSolution = (n) => /solution|answer|uitwerking|antwoord|oplossing/i.test(n)
 const isLeftover = (n) => /(^|\/)(\.[^/]+|Rplots\.pdf)$/i.test(n)
 const chosen = computed(() => files.value.filter((f) => ticks[f.name]).map((f) => f.name))
-const available = computed(() => session.pkg.list.filter((p) => p.status === 'installed').map((p) => p.name))
+const available = computed(() => session.pkg.list.filter((p) => p.status !== 'unavailable').map((p) => p.name))
 const usable = computed(() => key.value.trim() && chosen.value.length > 0)
 
 // A created link is only valid for exactly these choices.

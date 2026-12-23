@@ -28,7 +28,7 @@
         @click="ui.rightBottomTab = 'packages'"
       >
         <v-progress-circular :model-value="pkgPercent" size="14" width="2" class="mr-2" />
-        Installing packages {{ session.pkg.done }}/{{ session.pkg.list.length }}
+        Loading packages {{ session.pkg.done }}/{{ session.pkg.total }}
       </v-chip>
       <v-chip v-else size="small" color="success" variant="tonal" class="mr-2">
         <v-icon start size="14">mdi-check</v-icon>R ready
@@ -173,7 +173,7 @@ import { loadConfig } from './config'
 import { ui, toast, downloadHome } from './ui'
 
 const title = computed(() => session.config?.title || 'Exam IDE for R')
-const pkgPercent = computed(() => (100 * session.pkg.done) / Math.max(1, session.pkg.list.length))
+const pkgPercent = computed(() => (100 * session.pkg.done) / Math.max(1, session.pkg.total))
 
 const layout = reactive(loadJson('webr-ide:layout', { v: [58, 42], l: [55, 45], r: [40, 60] }))
 function saveLayout(which, e) {
@@ -197,7 +197,7 @@ async function doReset() {
 }
 
 const saveFailed = computed(() => session.saveFailed || session.filesFailed)
-// Nothing can be used until everything is installed: a library() call would fail.
+// Wait for the packages that are loaded at start-up, so that scripts can rely on them.
 const loading = computed(
   () => !projects.choosing && !projects.conflict && !projects.lost && (session.phase !== 'ready' || session.pkg.running),
 )

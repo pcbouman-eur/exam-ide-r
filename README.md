@@ -63,7 +63,8 @@ Good to know:
 * The link belongs to that exact zip. After a change, replace both.
 * The link uses the address of the site you are on, so make the handout on the site that is
   used for the exam.
-* Choosing only the packages that are needed makes the app start faster.
+* **Only list these** limits the list in the Packages pane. It does not change the start-up
+  time, and students can still load other packages from the site.
 
 ### What students do
 
@@ -80,6 +81,7 @@ work from this browser* (in the exam menu) is meant for shared computers.
 
 The teacher dialog makes the link for you, for example
 `https://exam-ide.example.org/?packages=ggplot2,forecast#exam=stats-2027&check=1a2b3c4d`.
+`packages` sets the list in the Packages pane.
 
 * **`exam`**: any name; it is shown to students. Use a different one for every exam.
 * **`check`** (optional): the first 8 characters of the zip's SHA-256. Students get a warning
@@ -87,7 +89,7 @@ The teacher dialog makes the link for you, for example
   or in PowerShell `(Get-FileHash handout.zip).Hash.Substring(0,8)`. It changes whenever the
   zip is made again.
 * Combine it with URL parameters, which go before the `#`:
-  `index.html?packages=ggplot2,forecast#exam=stats-2027`. Fewer packages start faster.
+  `index.html?packages=ggplot2,forecast#exam=stats-2027`.
 
 ## Exam security
 
@@ -177,9 +179,11 @@ without rebuilding:
   Put `files.zip` next to `index.html`, or use any URL that allows CORS.
   If the zip holds a single top-level folder, that folder is unpacked as the home folder.
   If no zip is found, the home folder starts empty.
-* **`packages`**: mirrored at build time and installed at start-up, behind a loading
-  screen. Browsers cache the downloads, so later visits are faster.
-* **`attach`**: packages to load with `library()` automatically once installed.
+* **`packages`**: the course packages, shown in the Packages pane and mirrored at build time.
+  Each one is installed when it is first used: by `library()`, `require()`,
+  `requireNamespace()` or `package::name`. That first use takes a few seconds longer.
+  `help(package = )` and `data(package = )` only work after that.
+* **`attach`**: packages to load with `library()` at start-up, behind a loading screen.
 * **`storageKey`** (optional): name under which a student's scripts are saved in the browser.
   By default this depends only on the zip's name, so give each copy of the app on the same
   domain its own value, e.g. `"storageKey": "econometrics-2027"`. Changing it later hides
@@ -193,7 +197,7 @@ without rebuilding:
 ## Known limitations
 
 * Not every CRAN package exists as a WebAssembly build. The Packages pane shows which
-  configured packages failed to install. With the supplied list, `rugarch` fails: its
+  configured packages are not available. With the supplied list, `rugarch` fails: its
   dependency `mclust` is not in the webR repository.
 * `readline()`/`menu()` and other interactive input are not supported in the console.
 * Help pages are plain text.
@@ -208,6 +212,10 @@ npm run build     # self-contained static site in dist/ (runs `npm run vendor` f
 npm run dev       # development server on http://localhost:5173 (run `npm run vendor` once first)
 npm run preview   # serve dist/ locally
 ```
+
+**Note on `npm run preview`:** installing some packages (such as `forecast` or `psych`) can fail
+there with a bare `Error`, while the same build works from other web servers and on Cloudflare.
+The cause is not known. Check such an error on a real deployment before looking for a bug.
 
 Copy the contents of `dist/` to any static web host. Paths are relative, so the app also
 works in a sub-folder.
@@ -228,8 +236,8 @@ list, `dist/` is about 315 MB: 130 packages (about 125 MB), their source code (a
 `public/repo/`; `node scripts/vendor.mjs --clean` re-downloads everything. After changing the
 package list, rebuild (or just run `npm run vendor` and copy `public/repo/` to the server).
 
-Students can only `webr::install()` packages that are in the mirror. Add them to
-`extraPackages` to mirror them without installing them at start-up.
+Students can only load packages that are in the mirror. Add packages to `extraPackages` to
+mirror them without listing them in the Packages pane.
 
 To use the public CDN instead, set `"webrBaseUrl": "https://webr.r-wasm.org/v0.6.1/"`,
 `"repoUrl": "https://repo.r-wasm.org/"` and `"repos": ["https://repo.r-wasm.org/"]`.
